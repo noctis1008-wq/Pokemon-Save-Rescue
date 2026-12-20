@@ -200,6 +200,16 @@ function readGifts(input,l6){
       return {ok:true,bytes:b,cards,flags};
     }
   }
+  // v87: 確かめられないブロックでも、いつもの位置のカードがすべて正しく読めれば、「受け取った」しるしごとそのまま使う
+  // (ブロック表が消えたセーブなど。しるしを作り直すと、まだ配達員から受け取っていないカードまで受け取り済みになる)
+  if(blk&&blk.len===GIFT_LEN){
+    const b=readBlockBytes(input,l6,blk);
+    if(b){
+      const cards=[];let filled=0,bad=0;
+      for(let i=0;i<GIFT_SLOTS;i++){const c=b.subarray(GIFT_FLAG_BYTES+i*GIFT_CARD,GIFT_FLAG_BYTES+(i+1)*GIFT_CARD);if(!u16(c,0))continue;filled++;const g=parseGiftCard(c);if(g)cards.push(g);else bad++}
+      if(filled>0&&bad===0){let flags=0;for(let i=0;i<GIFT_FLAG_BYTES;i++)flags+=popcount8(b[i]);return {ok:true,bytes:b,cards,flags,unverified:true}}
+    }
+  }
   // 壊れているとき: ファイル全体からカードを探す(同じ中身は 1 枚に)
   const cards=[],seen=new Set(),n=input.length;
   for(let i=0;i+GIFT_CARD<=n;i++){
