@@ -50,3 +50,27 @@ test('PK6 の暗号化と復号は逆の関係',()=>{
     assert.deepEqual(dec,d,`sv=${sv}`);
   }
 });
+
+// v85: ブロック表(末尾)が消えた X・Y / ORAS の main でも、標準の配置とみなして救出の main を作れる
+test('ブロック表が消えたセーブは標準の配置とみなし、救出の main を作れる(ボックスの位置も同じ)',async()=>{
+  H.load();
+  for(const f of files.filter(f=>/main_oras$|main_xy$|test\/main$/.test(f.name))){
+    const orig=new Uint8Array(fs.readFileSync(f.path)),n=orig.length;
+    if(n!==0x76000&&n!==0x65600)continue;
+    const wiped=orig.slice();wiped.fill(0,n-0x200,n);   // フッター(ブロック表)を消す
+    const a=H.analyzeBytes(orig),b=H.analyzeBytes(wiped);
+    assert.ok(b.l6&&b.l6.assumed,`${f.name}: 標準の配置とみなしていない`);
+    assert.equal(b.l6.game,a.l6.game,`${f.name}: ゲームの判定`);
+    assert.equal(b.l6.pcBase,a.l6.pcBase,`${f.name}: PC ボックスの位置`);
+    assert.deepEqual(b.l6.blocks.map(x=>[x.orig,x.len]),a.l6.blocks.map(x=>[x.orig,x.len]),`${f.name}: ブロックの並び`);
+    assert.equal(b.hits.length,a.hits.length,`${f.name}: 見つかるポケモンの数`);
+    const mk=async r=>new Uint8Array((await buildRescueMain({game:r.l6.game,bag:null,money:null,selected:r.hits,input:r.input,l6:r.l6,includeEgg:null})).data);
+    const ma=await mk(a),mb=await mk(b),pc=a.l6.blocks.find(x=>x.len===0x34AD0);
+    assert.deepEqual(mb.subarray(pc.orig,pc.orig+pc.len),ma.subarray(pc.orig,pc.orig+pc.len),`${f.name}: 救出した main のボックスが同じ`);
+    const v=verifyMain(mb);assert.equal(v.ok,v.total,`${f.name}: 作った main のチェックサム`);
+  }
+  // サイズが合わない・表の印がずれて残っているときは、従来どおり標準の配置とはみなさない
+  const t=new Uint8Array(fs.readFileSync(files.find(f=>/main_oras$/.test(f.name)).path));
+  assert.equal(assumedGen6Layout(t.slice(0,t.length-0x9000)),null);
+  assert.equal(assumedGen6Layout(H.variants(t).shift),null);
+});

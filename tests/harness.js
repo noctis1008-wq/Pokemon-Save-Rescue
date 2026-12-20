@@ -35,7 +35,7 @@ function analyzeBytes(bytes){
   load();
   const input=bytes.slice();
   let [game,gen,maxSpecies]=detectGame(input.length);
-  const l6=findGen6Layout(input);window.__layout6=l6;
+  const l6=findGen6Layout(input)||assumedGen6Layout(input);window.__layout6=l6;   // v84: ブロック表が無ければ標準の配置とみなす
   if(l6)relocateBlocks(input,l6);
   if(l6){game=l6.game==='XY'?'XY / X・Y':'ORAS / オメガルビー・アルファサファイア';gen=6;maxSpecies=721}
   const scanGen=gen||6;
