@@ -1,6 +1,6 @@
 # 引き継ぎメモ — NER Pokémon Recovery(Pokemon-Save-Rescue)
 
-> **最新**: v85(2026-12-20、PR で確認待ち。ブロック表が消えたセーブでも main を作る。main は v83、PR #11 = v84)— 最後の記録 2026-12-20(記録したら、この行も書き直す)
+> **最新**: v85(2026-12-20、PR #12 をマージ済み。ブロック表が消えたセーブでも main を作る。PR #11 = v84 は確認待ちで、版のファイルがぶつかる)— 最後の記録 2026-12-20(記録したら、この行も書き直す)
 
 ## ⚠️ ルール(3 つのリポジトリ共通。人間も AI も)
 
@@ -29,7 +29,7 @@
 
 ## 現在の状態(2026-10-27 時点)
 
-- 版: main は **v82**(`version.json`)。v83(パソコンだけ ④ 書き出す の画面を A案のダッシュボードに)は PR で確認待ち。https://noctis1008-wq.github.io/Pokemon-Save-Rescue/
+- 版: main は **v85**(`version.json`、2026-12-20)。PR #11(v84: ボックスをいつも 31 個開く)は確認待ちで、マージするときは版を v86 などにそろえ直す。https://noctis1008-wq.github.io/Pokemon-Save-Rescue/
 - **まだ非公開扱い**(運営者の希望)。ポータルからはリンクしていない(修復依頼ページへつないでいる)。URL を知っていれば開ける。
 - しくみ・ファイル構成は `README.md`、変更の中身は `CHANGELOG.md`。
 - 版番号を上げるときは `node tools/set-version.js N` を実行し、`CHANGELOG.md` に見出しを足す。
@@ -56,7 +56,7 @@
 ## 作業ログ(新しいものが上)
 
 ### 2026-12-20 — Claude(https://claude.ai/code/session_01NCVwVyt2W5pZNCtm8sZ7P8)
-- やったこと: 運営者から受け取った ORAS の破損 `main`(0x50000 以降がブロック表ごと 0)で、救出が `main` ではなく `boxdata.bin` になる件。ブロック表が無いと `findGen6Layout` が null になり、ゲームを判定できないため。v85: サイズが X・Y / ORAS の `main` とちょうど同じで、表の印 `FEEB` がどこにも無いときは標準の配置とみなす `assumedGen6Layout`(`js/core.js`。ブロックの長さは `templates/` のブロック表と同じ、CRC は無いので全ブロック status 'ng'・rawStatus 'unknown'・`assumed: true`、`relocateBlocks` はしない)。`ui.js` の解析と `tests/harness.js` で `findGen6Layout(input)||assumedGen6Layout(input)`。診断と要約に「ブロック表なし」を表示。版を v85 に(v83 の上。PR #11 の v84 とは版のファイルがぶつかる)。PR を作成(マージはしていない)。
+- やったこと: 運営者から受け取った ORAS の破損 `main`(0x50000 以降がブロック表ごと 0)で、救出が `main` ではなく `boxdata.bin` になる件。ブロック表が無いと `findGen6Layout` が null になり、ゲームを判定できないため。v85: サイズが X・Y / ORAS の `main` とちょうど同じで、表の印 `FEEB` がどこにも無いときは標準の配置とみなす `assumedGen6Layout`(`js/core.js`。ブロックの長さは `templates/` のブロック表と同じ、CRC は無いので全ブロック status 'ng'・rawStatus 'unknown'・`assumed: true`、`relocateBlocks` はしない)。`ui.js` の解析と `tests/harness.js` で `findGen6Layout(input)||assumedGen6Layout(input)`。診断と要約に「ブロック表なし」を表示。版を v85 に(v83 の上。PR #11 の v84 とは版のファイルがぶつかる)。PR #12 を作成し、運営者の指示でマージ。
 - 確かめたこと: テスト 35 件(既存 34 件の期待値は変わらず。追加 1 件: templates と test の main の末尾 0x200 を消すと標準の配置とみなし、ゲーム・PC の位置・ブロックの並び・見つかる数・救出した main のボックスが元と同じ。サイズ違い・表の印がずれたもの(shift)は従来どおり)。受け取ったセーブ: 208 匹、救出の `main` のチェックサム 58/58。ヘッドレス Chrome(390px)で読み込み → 診断・要約の表示、「セーブデータをダウンロード」で `main` が落ちることを確認。利用者のセーブはリポジトリに入れていない。
 - 次の人へ: 標準の配置とみなしたときは、道具・お金なども CRC で確かめられないまま読み取っている(各読み取りの中の検査だけ)。まるごと復元は、PC ボックス以外は空のセーブで埋まる。
 
