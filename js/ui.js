@@ -194,8 +194,7 @@ function renderList(hits){
     if(a){em.textContent=`${a.score}%`;em.classList.add(a.score>=RESTORE_TAB_MIN_SCORE?'high':a.score>=RESTORE_LOW_SCORE?'mid':'low')}}
   renderPhotoViewer(listEl.querySelector('.photo-viewer'));
   markDuplicates();
-  // v61: 場所不明のポケモンは、すでに逃がしたり交換したりした古いデータのこともあるので、最初は選ばない
-  if(boxState.pages)(window.__hits||[]).forEach(h=>{if(isUnknownHit(h)){const cb=listEl.querySelector(`.candidate-check[data-offset="${h.offset}"]`);if(cb)cb.checked=false}});
+  // v86: 場所不明のポケモンも最初から選ぶ(運営者の希望。v61〜v85 は最初は選ばなかった)。ダウンロードのときに必ず入れるボックスを聞く
   modeSwitch.hidden=false;
   renderExportPanel();
   updateSelectionSummary();
@@ -1403,7 +1402,7 @@ function downloadBoxdataBin(selected,reason){
   showDone('bin',placed,{rep:{pc:placed},outHits:selected});
   msg(`${reason}代わりに boxdata.bin(ボックスのポケモン ${placed} 匹)をダウンロードしました${unknown?`。ボックスの外にいる ${unknown} 匹は boxdata.bin には入りません`:''}${conflicts?`。重複位置 ${conflicts} 匹は未配置`:''}。PKHeX で同じゲームのセーブを開いてから読み込んでください。`);
 }
-// v61: 場所不明のポケモンを選んでいたら、入れるボックスを選んでもらう
+// v61: 場所不明のポケモンを選んでいたら、入れるボックスを選んでもらう(v86: 最初から選ばれているので、ダウンロードのたびに聞く)
 // v81: まるごと復元でも使う。usedIn はボックスごとの埋まっているマスの数、note は説明に足す一文
 function askUnknownBox(unk,usedIn,note){
   return new Promise(resolve=>{
