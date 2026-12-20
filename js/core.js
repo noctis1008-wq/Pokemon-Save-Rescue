@@ -86,6 +86,7 @@ function crc16fast(a,start,len){
   return c;
 }
 function relocateBlocks(input,l6){
+  if(l6.assumed)return l6;   // v84: 標準の配置とみなしたとき(CRC が無いので探せない)
   // 本来の座標で並べ直したコピー(回転していても 1 本の配列で扱える)
   const size=l6.saveSize,lin=new Uint8Array(size),n=input.length;
   for(let o=0;o<size;o++){const f=l6.toFile(o);if(f>=0&&f<n)lin[o]=input[f]}
@@ -127,6 +128,28 @@ function findGen6Layout(input){
     if(!best||cand.okCount>best.okCount)best=cand;
   }
   return best;
+}
+// v84: ブロック表(セーブ末尾)が消えていて findGen6Layout が何も見つけられないとき、ファイルサイズが X・Y / ORAS の main と
+// ちょうど同じで、表の印もどこにも無ければ、そのゲームの標準の配置(ブロックの長さと並びはゲームごとに固定)とみなす。CRC は分からないので、
+// どのブロックも「確かめられない」(status 'ng'、rawStatus 'unknown')。ゲームと PC ボックスの位置が決まるので、
+// 救出(空のセーブに入れた main)と、ボックスの位置の表示ができる。並びは templates/main_xy・main_oras のブロック表と同じ。
+const STD_GEN6_BLOCK_LENS={
+  XY:[712,2952,44,56,336,4,8,448,190,36,8448,320,1088,1396,20008,20008,20008,368,1564,1284,1696,1604,260,4,1056,100,1008,1804,384,4,12,72,84,1604,1480,760,6976,500,496,534,912,6800,776,1560,604,2100,792,2000,3144,120,512,3204,1576,215760,57432],
+  ORAS:[712,2960,44,56,336,4,8,448,190,36,8448,304,1088,1396,20008,20008,20008,368,1564,1284,4556,1604,260,4,1056,100,1008,1804,384,4,12,72,84,1604,1480,760,6976,500,992,534,1600,6800,1024,1560,604,2100,792,2000,3144,120,512,3204,1576,1024,31440,30896,215760,57432]
+};
+function assumedGen6Layout(input){
+  const game=input.length===SAVE.XY?'XY':input.length===SAVE.ORAS?'ORAS':null;
+  if(!game)return null;
+  // 表の印("FEEB")がどこかに残っていれば、表はずれているだけかもしれない: 標準の配置とはみなさない(従来どおり)
+  for(let i=0;i+4<=input.length;i++)if(input[i]===0x46&&input[i+1]===0x45&&input[i+2]===0x45&&input[i+3]===0x42)return null;
+  const blocks=[];let off=0;
+  STD_GEN6_BLOCK_LENS[game].forEach((len,id)=>{blocks.push({id,orig:off,len,chk:null,status:'ng',rawStatus:'unknown',label:GEN6_BLOCK_LABEL[len]||null});off+=(len+0x1FF)&~0x1FF});
+  const pc=blocks.find(b=>b.len===0x34AD0);
+  const saveSize=off+0x200,n=input.length;
+  if(saveSize!==n||pc.orig!==(game==='XY'?0x22600:0x33000))return null;   // 表の写し間違いの検出
+  const toOrig=f=>((f%n)+n)%n,toFile=o=>((o%n)+n)%n;
+  return {game,blocks,pcBase:pc.orig,footerOrig:off,footerFile:off,saveSize,shift:0,rotated:true,toOrig,toFile,okCount:0,
+    assumed:true,lin:input.slice(),movedCount:0};
 }
 function hex(n,w=5){return '0x'+(n>>>0).toString(16).toUpperCase().padStart(w,'0')}
 function blockAt(layout,orig){return layout?layout.blocks.find(b=>orig>=b.orig&&orig<b.orig+b.len):null}

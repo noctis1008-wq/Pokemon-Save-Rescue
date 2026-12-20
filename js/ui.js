@@ -1009,6 +1009,9 @@ function showStructureReport(l6,size,hits){
   const rows=[];
   if(!l6){
     rows.push(['ブロック表',badge('見つかりません','ng')+'<span class="diag-sub">ゲームはファイルサイズから推定しています</span>']);
+  }else if(l6.assumed){
+    const gameName=l6.game==='XY'?'X・Y':'オメガルビー・アルファサファイア';
+    rows.push(['ブロック表',badge('見つかりません','ng')+`<span class="diag-sub">ファイルサイズから ${gameName} の標準の配置とみなして読み取っています。各部分が無事かどうかは確かめられません</span>`]);
   }else{
     const gameName=l6.game==='XY'?'X・Y':'オメガルビー・アルファサファイア';
     if(size!==l6.saveSize)rows.push(['ファイルサイズ',badge('不一致','ng')+`<span class="diag-sub">${size.toLocaleString()} バイト(${gameName} は ${l6.saveSize.toLocaleString()} バイト)</span>`]);
@@ -1028,7 +1031,8 @@ function showStructureReport(l6,size,hits){
   const bits=[];
   const gname=l6?(l6.game==='XY'?'X・Y':'オメガルビー・アルファサファイア'):(gameEl&&gameEl.textContent)||'';
   if(gname)bits.push(`<span>${escapeHtml(gname)}</span>`);
-  if(l6)bits.push(l6.okCount===l6.blocks.length?`<span>${l6.okCount}/${l6.blocks.length} ブロック正常</span>`:`<span class="chip warn">壊れた部分 ${l6.blocks.length-l6.okCount} / ${l6.blocks.length}</span>`);
+  if(l6&&l6.assumed)bits.push('<span class="chip warn">ブロック表なし(標準の配置で読み取り)</span>');
+  else if(l6)bits.push(l6.okCount===l6.blocks.length?`<span>${l6.okCount}/${l6.blocks.length} ブロック正常</span>`:`<span class="chip warn">壊れた部分 ${l6.blocks.length-l6.okCount} / ${l6.blocks.length}</span>`);
   if(window.__bag)bits.push(`<span>道具 ${window.__bag.total}種</span>`);
   // v75: 要約の注意の印(⚠)は、救出できるポケモンが 1 匹もいないときだけ。壊れた部分があっても、救出できるポケモンがいれば通常の印にする(診断の中身は「診断」で見られる)
   {const ok=hits.length>0;const card=document.querySelector('.summary-card'),ic=card&&card.querySelector('.summary-icon');
@@ -1062,7 +1066,7 @@ async function analyze(file){
   if(seq!==analyzeSeq)return;
   let [game,gen,maxSpecies]=detectGame(input.length);
   // サイズより先にブロック表で判定する(サイズが合っていても中身が別ゲーム・回転していることがある)
-  const l6=findGen6Layout(input);window.__layout6=l6;
+  const l6=findGen6Layout(input)||assumedGen6Layout(input);window.__layout6=l6;   // v84: ブロック表が無ければ標準の配置とみなす
   if(l6)relocateBlocks(input,l6);   // v38
   if(l6){game=l6.game==='XY'?'XY / X・Y':'ORAS / オメガルビー・アルファサファイア';gen=6;maxSpecies=721}
   let scanGen=gen||6;
