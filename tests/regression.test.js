@@ -74,3 +74,20 @@ test('ブロック表が消えたセーブは標準の配置とみなし、救�
   assert.equal(assumedGen6Layout(t.slice(0,t.length-0x9000)),null);
   assert.equal(assumedGen6Layout(H.variants(t).shift),null);
 });
+
+test('v87: ブロック表が消えても、ふしぎなおくりものの「受け取った」しるしは元のまま戻す(まだ受け取っていないカードに配達員が来る)',async()=>{
+  H.load();
+  const f=files.find(f=>/main_gift$/.test(f.name));if(!f)return;
+  const orig=new Uint8Array(fs.readFileSync(f.path)),n=orig.length;
+  const wiped=orig.slice();wiped.fill(0,n-0x200,n);
+  const a=H.analyzeBytes(orig),b=H.analyzeBytes(wiped);
+  assert.ok(b.l6.assumed);
+  assert.ok(b.gift&&b.gift.ok&&b.gift.unverified,'いつもの位置のブロックを使っていない');
+  assert.deepEqual(b.gift.bytes,a.gift.bytes);
+  const gb=b.l6.blocks[41];
+  const {data}=await buildRescueMain({game:b.l6.game,bag:null,money:null,selected:b.hits,input:b.input,l6:b.l6,includeEgg:null,gift:b.gift});
+  assert.deepEqual(new Uint8Array(data).subarray(gb.orig,gb.orig+gb.len),a.gift.bytes);
+  // カードが 1 枚でも読めなければ、従来どおりファイル全体から探す
+  const broken=wiped.slice();broken[gb.orig+0x100+0x51]=9;
+  assert.equal(H.analyzeBytes(broken).gift.ok,false);
+});
