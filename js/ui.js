@@ -194,8 +194,7 @@ function renderList(hits){
     if(a){em.textContent=`${a.score}%`;em.classList.add(a.score>=RESTORE_TAB_MIN_SCORE?'high':a.score>=RESTORE_LOW_SCORE?'mid':'low')}}
   renderPhotoViewer(listEl.querySelector('.photo-viewer'));
   markDuplicates();
-  // v61: 場所不明のポケモンは、すでに逃がしたり交換したりした古いデータのこともあるので、最初は選ばない
-  if(boxState.pages)(window.__hits||[]).forEach(h=>{if(isUnknownHit(h)){const cb=listEl.querySelector(`.candidate-check[data-offset="${h.offset}"]`);if(cb)cb.checked=false}});
+  // v86: 場所不明のポケモンも最初から選ぶ(運営者の希望。v61〜v85 は最初は選ばなかった)。ダウンロードのときに必ず入れるボックスを聞く
   modeSwitch.hidden=false;
   renderExportPanel();
   updateSelectionSummary();
@@ -1009,6 +1008,10 @@ function showStructureReport(l6,size,hits){
   const rows=[];
   if(!l6){
     rows.push(['ブロック表',badge('見つかりません','ng')+'<span class="diag-sub">ゲームはファイルサイズから推定しています</span>']);
+  }else if(l6.assumed){
+    const gameName=l6.game==='XY'?'X・Y':'オメガルビー・アルファサファイア';
+    rows.push(['ブロック表',badge('見つかりません','ng')+`<span class="diag-sub">${l6.guessed?`ボックスの位置から ${gameName} と判断し、`:`ファイルサイズから ${gameName} の`}標準の配置とみなして読み取っています。各部分が無事かどうかは確かめられません</span>`]);
+    if(l6.guessed&&size!==l6.saveSize)rows.push(['ファイルサイズ',badge('不一致','ng')+`<span class="diag-sub">${size.toLocaleString()} バイト(${gameName} は ${l6.saveSize.toLocaleString()} バイト)</span>`]);
   }else{
     const gameName=l6.game==='XY'?'X・Y':'オメガルビー・アルファサファイア';
     if(size!==l6.saveSize)rows.push(['ファイルサイズ',badge('不一致','ng')+`<span class="diag-sub">${size.toLocaleString()} バイト(${gameName} は ${l6.saveSize.toLocaleString()} バイト)</span>`]);
@@ -1028,7 +1031,8 @@ function showStructureReport(l6,size,hits){
   const bits=[];
   const gname=l6?(l6.game==='XY'?'X・Y':'オメガルビー・アルファサファイア'):(gameEl&&gameEl.textContent)||'';
   if(gname)bits.push(`<span>${escapeHtml(gname)}</span>`);
-  if(l6)bits.push(l6.okCount===l6.blocks.length?`<span>${l6.okCount}/${l6.blocks.length} ブロック正常</span>`:`<span class="chip warn">壊れた部分 ${l6.blocks.length-l6.okCount} / ${l6.blocks.length}</span>`);
+  if(l6&&l6.assumed)bits.push('<span class="chip warn">ブロック表なし(標準の配置で読み取り)</span>');
+  else if(l6)bits.push(l6.okCount===l6.blocks.length?`<span>${l6.okCount}/${l6.blocks.length} ブロック正常</span>`:`<span class="chip warn">壊れた部分 ${l6.blocks.length-l6.okCount} / ${l6.blocks.length}</span>`);
   if(window.__bag)bits.push(`<span>道具 ${window.__bag.total}種</span>`);
   // v75: 要約の注意の印(⚠)は、救出できるポケモンが 1 匹もいないときだけ。壊れた部分があっても、救出できるポケモンがいれば通常の印にする(診断の中身は「診断」で見られる)
   {const ok=hits.length>0;const card=document.querySelector('.summary-card'),ic=card&&card.querySelector('.summary-icon');
@@ -1062,7 +1066,10 @@ async function analyze(file){
   if(seq!==analyzeSeq)return;
   let [game,gen,maxSpecies]=detectGame(input.length);
   // サイズより先にブロック表で判定する(サイズが合っていても中身が別ゲーム・回転していることがある)
-  const l6=findGen6Layout(input);window.__layout6=l6;
+  let l6=findGen6Layout(input)||assumedGen6Layout(input);   // v84: ブロック表が無ければ標準の配置とみなす
+  // v88: 大きさが違い、ブロック表も無いとき。ボックスの位置から X・Y / ORAS を推定する(わからなければ、走査のあとで選んでもらう)
+  if(!l6){const g=guessGen6Game(input);if(g)l6=guessedGen6Layout(input,g)}
+  window.__layout6=l6;
   if(l6)relocateBlocks(input,l6);   // v38
   if(l6){game=l6.game==='XY'?'XY / X・Y':'ORAS / オメガルビー・アルファサファイア';gen=6;maxSpecies=721}
   let scanGen=gen||6;
@@ -1073,7 +1080,12 @@ async function analyze(file){
   const scanInput=wrapScan?(()=>{const a=new Uint8Array(input.length+232);a.set(input);a.set(input.subarray(0,232),input.length);return a})():input;
   let hits=(await scanInBackground(scanInput,scanGen,maxSpecies,p=>{if(seq===analyzeSeq)msgProgress('セーブデータを解析しています…',p)})).filter(h=>h.offset<input.length);
   if(seq!==analyzeSeq)return;   // v73: 走査中に別のファイルが読み込まれた
-  hits=addSpecialHits(input,l6,hits);   // v38
+  if(!l6&&hits.length){   // v88: ゲームを判定できないがポケモンは見つかった: X・Y / ORAS を選んでもらう(選ばなければ今までどおり boxdata.bin)
+    const g=await askGen6Game(hits.length);
+    if(seq!==analyzeSeq)return;
+    if(g){l6=guessedGen6Layout(input,g);window.__layout6=l6;game=g==='XY'?'XY / X・Y':'ORAS / オメガルビー・アルファサファイア';gen=6;maxSpecies=721;hits=hits.filter(h=>h.species<=721)}
+  }
+  hits=dropGuessedTailCopies(addSpecialHits(input,l6,hits),l6);   // v38 / v88
   gameEl.textContent=game;   // v22: 「(ブロック表から判定)」と入力サイズの表示は削除
   window.__boxNames=readBoxNames(input,l6);
   window.__bag=readBag(input,l6);
@@ -1403,7 +1415,23 @@ function downloadBoxdataBin(selected,reason){
   showDone('bin',placed,{rep:{pc:placed},outHits:selected});
   msg(`${reason}代わりに boxdata.bin(ボックスのポケモン ${placed} 匹)をダウンロードしました${unknown?`。ボックスの外にいる ${unknown} 匹は boxdata.bin には入りません`:''}${conflicts?`。重複位置 ${conflicts} 匹は未配置`:''}。PKHeX で同じゲームのセーブを開いてから読み込んでください。`);
 }
-// v61: 場所不明のポケモンを選んでいたら、入れるボックスを選んでもらう
+// v88: ゲームを判定できないセーブで、X・Y / ORAS のどちらかを選んでもらう。null なら選ばない(今までどおり boxdata.bin)
+function askGen6Game(count){
+  return new Promise(resolve=>{
+    const d=surveyDialog();
+    d.innerHTML=`<div class="sample-dialog-box survey-box"><h3 id="surveyTitle">どのゲームのセーブですか？</h3>
+      <p class="survey-text">ファイルの大きさが違い、ブロック表も見つからないため、ゲームを判定できませんでした(ポケモン ${count}匹は見つかっています)。ゲームを選ぶと、救出したセーブデータ(main)を作れます。</p>
+      <div class="sample-dialog-actions"><button type="button" class="button gg-xy">X・Y</button><button type="button" class="button gg-oras">ORAS</button></div>
+      <div class="sample-dialog-actions survey-sub"><button type="button" class="small-button gg-none">わからない(boxdata.bin で出す)</button></div></div>`;
+    const done=v=>{d.classList.add('hidden');d.onclick=null;resolve(v)};
+    d.querySelector('.gg-xy').addEventListener('click',()=>done('XY'));
+    d.querySelector('.gg-oras').addEventListener('click',()=>done('ORAS'));
+    d.querySelector('.gg-none').addEventListener('click',()=>done(null));
+    d.onclick=e=>{if(e.target===d)done(null)};
+    d.classList.remove('hidden');
+  });
+}
+// v61: 場所不明のポケモンを選んでいたら、入れるボックスを選んでもらう(v86: 最初から選ばれているので、ダウンロードのたびに聞く)
 // v81: まるごと復元でも使う。usedIn はボックスごとの埋まっているマスの数、note は説明に足す一文
 function askUnknownBox(unk,usedIn,note){
   return new Promise(resolve=>{
