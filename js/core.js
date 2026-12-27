@@ -151,6 +151,45 @@ function assumedGen6Layout(input){
   return {game,blocks,pcBase:pc.orig,footerOrig:off,footerFile:off,saveSize,shift:0,rotated:true,toOrig,toFile,okCount:0,
     assumed:true,lin:input.slice(),movedCount:0};
 }
+// v88: ファイルの大きさが X・Y / ORAS の main と違い、ブロック表も無いとき(壊れて大きさが変わったセーブ)。
+// PC ボックスの位置(X・Y 0x22600、ORAS 0x33000)に、チェックサムの合うポケモンが何匹並んでいるかで、どちらのゲームかを推定する。
+// 片方にだけ並んでいる(もう片方の 4 倍以上)ならそのゲーム、どちらにも並んでいない・同じくらいなら null(画面で選んでもらう)。
+const GEN6_PC_BASE={XY:0x22600,ORAS:0x33000};
+function gen6BoxScore(input,game){
+  const base=GEN6_PC_BASE[game];let n=0;
+  for(let k=0;k<930;k++){const o=base+k*232;if(o+232>input.length)break;const p=decryptPK(input.subarray(o,o+232));if(p&&p.checksumValid)n++}
+  return n;
+}
+function guessGen6Game(input){
+  const xy=gen6BoxScore(input,'XY'),oras=gen6BoxScore(input,'ORAS'),hi=Math.max(xy,oras),lo=Math.min(xy,oras);
+  if(hi===0||lo*4>hi)return null;
+  return xy>oras?'XY':'ORAS';
+}
+// 推定した(または利用者が選んだ)ゲームの標準の配置。ファイルの先頭がセーブの先頭とみなす(ずれ・回転はなし)。
+// セーブより長い部分は、どこにも当てはめない(そこで見つかったポケモンは場所不明)。短ければ、足りない部分は 0 とみなす。
+function guessedGen6Layout(input,game){
+  const blocks=[];let off=0;
+  STD_GEN6_BLOCK_LENS[game].forEach((len,id)=>{blocks.push({id,orig:off,len,chk:null,status:'ng',rawStatus:'unknown',label:GEN6_BLOCK_LABEL[len]||null});off+=(len+0x1FF)&~0x1FF});
+  const pc=blocks.find(b=>b.len===0x34AD0),saveSize=off+0x200;
+  const lin=new Uint8Array(saveSize);lin.set(input.subarray(0,Math.min(input.length,saveSize)));
+  for(const b of blocks)if(b.orig+b.len>input.length){b.status='missing';b.rawStatus='missing'}
+  const id=f=>f;
+  return {game,blocks,pcBase:pc.orig,footerOrig:off,footerFile:off,saveSize,shift:0,rotated:false,toOrig:id,toFile:id,okCount:0,
+    assumed:true,guessed:true,lin,movedCount:0};
+}
+// 推定した配置のとき、決まった場所(ボックスのマス・手持ち・バトルボックス・育て屋)に無いポケモンのうち、
+// 決まった場所のポケモンと中身がまったく同じもの(後ろに続いていた古い写しなど)は除く
+function gen6Placed(l6,o){
+  const pc=o-l6.pcBase;if(pc>=0&&pc<930*232&&pc%232===0)return true;
+  for(const id of [BLK.PARTY,BLK.BATTLE,BLK.DAYCARE]){const b=l6.blocks[id];if(b&&o>=b.orig&&o<b.orig+b.len)return true}
+  return false;
+}
+function dropGuessedTailCopies(hits,l6){
+  if(!l6||!l6.guessed)return hits;
+  const key=h=>{let k='';for(let i=0;i<232;i++)k+=String.fromCharCode(h.data[i]);return k};
+  const placed=new Set(hits.filter(h=>gen6Placed(l6,l6.toOrig(h.offset))).map(key));
+  return hits.filter(h=>gen6Placed(l6,l6.toOrig(h.offset))||!placed.has(key(h)));
+}
 function hex(n,w=5){return '0x'+(n>>>0).toString(16).toUpperCase().padStart(w,'0')}
 function blockAt(layout,orig){return layout?layout.blocks.find(b=>orig>=b.orig&&orig<b.orig+b.len):null}
 
