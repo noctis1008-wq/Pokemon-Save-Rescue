@@ -31,11 +31,13 @@ function variants(buf){
 }
 
 // ui.js の analyze() と同じ順で解析する
-function analyzeBytes(bytes){
+function analyzeBytes(bytes,opts={}){
   load();
   const input=bytes.slice();
   let [game,gen,maxSpecies]=detectGame(input.length);
-  const l6=findGen6Layout(input)||assumedGen6Layout(input);window.__layout6=l6;   // v84: ブロック表が無ければ標準の配置とみなす
+  let l6=findGen6Layout(input)||assumedGen6Layout(input);   // v84: ブロック表が無ければ標準の配置とみなす
+  if(!l6&&opts.game!==null){const g=opts.game||guessGen6Game(input);if(g)l6=guessedGen6Layout(input,g)}   // v88: 中身から推定(opts.game = 画面で選んだゲーム、null = 選ばなかった)
+  window.__layout6=l6;
   if(l6)relocateBlocks(input,l6);
   if(l6){game=l6.game==='XY'?'XY / X・Y':'ORAS / オメガルビー・アルファサファイア';gen=6;maxSpecies=721}
   const scanGen=gen||6;
@@ -43,7 +45,7 @@ function analyzeBytes(bytes){
   const scanInput=wrapScan?(()=>{const a=new Uint8Array(input.length+232);a.set(input);a.set(input.subarray(0,232),input.length);return a})():input;
   const rawHits=scan(scanInput,scanGen,maxSpecies);
   let hits=rawHits.filter(h=>h.offset<input.length);
-  hits=addSpecialHits(input,l6,hits);
+  hits=dropGuessedTailCopies(addSpecialHits(input,l6,hits),l6);
   window.__game=game;window.__gen=scanGen;window.__input=input;window.__itemsGame=l6?l6.game:null;
   const r={game,gen,scanGen,maxSpecies,scanInput,rawHits,l6};
   r.boxNames=readBoxNames(input,l6);r.bag=readBag(input,l6);r.money=readMoney(input,l6);r.photo=readPhoto(input,l6);

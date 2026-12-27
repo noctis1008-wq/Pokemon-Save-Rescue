@@ -91,3 +91,28 @@ test('v87: ブロック表が消えても、ふしぎなおくりものの「受
   const broken=wiped.slice();broken[gb.orig+0x100+0x51]=9;
   assert.equal(H.analyzeBytes(broken).gift.ok,false);
 });
+
+test('v88: 大きさが違いブロック表も無いセーブは、ボックスの位置からゲームを推定して main を作る(後ろの古い写しは除く)',async()=>{
+  H.load();
+  for(const [name,game] of [['main_oras','ORAS'],['main','XY']]){
+    const f=files.find(f=>f.name==='test/'+name);if(!f)continue;
+    const d=new Uint8Array(fs.readFileSync(f.path));
+    // 実例(655,360 バイト)と同じ形: セーブの前半 0x50000 バイトが 2 回続く
+    const odd=new Uint8Array(0xA0000);odd.set(d.subarray(0,0x50000));odd.set(d.subarray(0,0x50000),0x50000);
+    assert.equal(guessGen6Game(odd),game,`${name}: ゲームの推定`);
+    const a=H.analyzeBytes(d),b=H.analyzeBytes(odd);
+    assert.ok(b.l6&&b.l6.guessed&&b.l6.game===game,`${name}: 推定した配置になっていない`);
+    const key=h=>Buffer.from(h.data).toString('hex');
+    const placedKeys=new Set(b.allHits.filter(h=>h.offset<0x50000&&gen6Placed(b.l6,h.offset)).map(key));
+    assert.ok(placedKeys.size>0,`${name}: 決まった場所のポケモンが見つからない`);
+    assert.ok(b.allHits.filter(h=>h.offset>=0x50000).every(h=>!placedKeys.has(key(h))),`${name}: 後ろの古い写しが残っている`);
+    assert.equal(b.allHits.filter(h=>h.offset<0x50000).length,a.allHits.filter(h=>h.offset<0x50000).length,`${name}: 前半のポケモンの数`);
+    const {data}=await buildRescueMain({game,bag:null,money:null,selected:b.hits,input:b.input,l6:b.l6,includeEgg:null});
+    const v=verifyMain(new Uint8Array(data));assert.equal(v.ok,v.total,`${name}: 作った main のチェックサム`);
+  }
+  // ボックスの位置にポケモンが無ければ推定しない(画面で選んでもらう)。選んだゲームを渡せばその配置になる
+  const blank=new Uint8Array(0xA0000);
+  assert.equal(guessGen6Game(blank),null);
+  assert.equal(H.analyzeBytes(blank).l6,null);
+  assert.equal(H.analyzeBytes(blank,{game:'XY'}).l6.game,'XY');
+});
